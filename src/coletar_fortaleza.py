@@ -1,33 +1,26 @@
 import base64
-import json
 import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import sleep
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-import pandas as pd
 import pyarrow as pa
-import pyarrow.parquet as pq
-import pymupdf
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
+import fn_extracoes
+from fn_extracoes import extrair_texto_pdf, meses_no_intervalo
 from verificar_fortaleza import (
     CHAVE_INVENTARIO,
     CIDADE,
-    COLUNAS,
     PORTAL,
-    hash_texto,
     ler_coleta,
-    meses_no_intervalo,
-    problema_texto,
     validar_inventario,
     verificar,
 )
@@ -128,49 +121,11 @@ def listar_mes(driver, espera, mes, pausa, tempo_captcha):
 
 
 def extrair_texto(base64_pdf, ocr):
-    conteudo = base64.b64decode(base64_pdf)
-    if b"%PDF-" not in conteudo[:1024]:
-        raise ValueError("A resposta do link não contém um PDF.")
-    paginas = []
-    with pymupdf.open(stream=conteudo, filetype="pdf") as documento:
-        if documento.needs_pass or not documento.page_count:
-            raise ValueError("PDF protegido por senha ou sem páginas.")
-        for pagina in documento:
-            texto = pagina.get_text(sort=True)
-            if ocr and problema_texto(texto):
-                camada_ocr = pagina.get_textpage_ocr(language="por", dpi=300, full=True)
-                texto = pagina.get_text(textpage=camada_ocr, sort=True)
-            paginas.append(texto.replace("\f", "\n").strip())
-    return "\f".join(paginas), len(paginas)
+    return extrair_texto_pdf(base64.b64decode(base64_pdf), ocr)
 
 
 def salvar_coleta(saida, dados, inventario):
-    unicos, textos = {}, {}
-    duplicadas = inventario.setdefault("duplicadas", {})
-    for registro in dados:
-        url = registro["nm_url"]
-        if url in unicos or url in duplicadas:
-            print(f"Linha repetida removida. {url}")
-            continue
-        texto = registro["ds_texto_completo"]
-        if texto and texto.strip():
-            resumo = hash_texto(texto)
-            mantida = textos.setdefault(resumo, url)
-            if mantida != url:
-                duplicadas[url] = {"url_mantida": mantida, "sha256": resumo}
-                print(f"Cópia removida. {url}\n  URL mantida. {mantida}")
-                continue
-        unicos[url] = registro
-
-    dataframe = pd.DataFrame(unicos.values(), columns=COLUNAS, dtype="string")
-    tabela = pa.Table.from_pandas(dataframe, preserve_index=False, nthreads=1)
-    metadados = {**(tabela.schema.metadata or {}), CHAVE_INVENTARIO: json.dumps(inventario).encode("utf-8")}
-    saida.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=saida.parent) as pasta:
-        temporario = Path(pasta) / saida.name
-        pq.write_table(tabela.replace_schema_metadata(metadados), temporario, compression="zstd")
-        temporario.replace(saida)
-    print(f"{saida} gravado com {len(unicos)} registro(s).", flush=True)
+    fn_extracoes.salvar_coleta(saida, dados, inventario, CHAVE_INVENTARIO)
 
 
 def main():

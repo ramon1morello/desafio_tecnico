@@ -3,7 +3,7 @@ Desafio técnico para vaga Engenheiro de Dados Jr, empresa SIGALEI
 
 ## Como executar e configurar os scripts
 
-Abra o terminal na raiz do repositório com Python 3.12 e Edge instalados.
+Abra o terminal na raiz do repositório com Python 3.12. A coleta de Fortaleza usa Edge por padrão.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -11,34 +11,52 @@ python src/coletar_fortaleza.py
 python src/verificar_fortaleza.py
 ```
 
-- [src/coletar_fortaleza.py](src/coletar_fortaleza.py) grava a coleta em `output/fortaleza.parquet`. Edite as opções no início de `main()`, no fim do arquivo. O padrão de `dias = 60` cobre os **últimos 60 dias corridos**, incluindo hoje, fins de semana e feriados no fuso de Fortaleza. Para reproduzir a coleta entregue, use `inicio_fixo = "2026-09-30"` e `fim_fixo = "2026-11-28"`.
-- [src/verificar_fortaleza.py](src/verificar_fortaleza.py) valida o Parquet já gravado. Se mudar `saida` no coletor, ajuste `arquivo` em `main()` do verificador para apontar para o mesmo caminho.
-- [src/diagnostico.py](src/diagnostico.py) consulta os portais listados em `ALVOS`. Para executar apenas o diagnóstico, rode `python src/diagnostico.py`.
+- Edite a `main()` no fim de cada coletor. `dias = 60` cobre os **últimos 60 dias corridos**, incluindo hoje, fins de semana e feriados no fuso local. Para reproduzir o intervalo documentado, use `inicio_fixo = "2026-09-30"` e `fim_fixo = "2026-11-28"`.
+- Para retomar a leitura dos PDFs, use `retomar = True`. Em Macapá, a retomada com OCR também reprocessa edições com texto vazio.
+- As saídas são `output/fortaleza.parquet` e `output/macapa.parquet`. Se alterar `saida` em um coletor, ajuste `arquivo` na `main()` do verificador correspondente.
+- Para diagnosticar os portais listados em `ALVOS`, rode `python src/diagnostico.py`.
 
-Na `main()` do coletor, use `navegador = "chrome"` para usar Chrome. Se a leitura dos PDFs for interrompida, `retomar = True` aproveita o inventário e os textos já gravados. Para páginas digitalizadas, `ocr = True` usa Tesseract com o idioma `por` instalado.
+## Coleta de Macapá
+
+O HTML inicial traz a tabela do mês atual. Para os outros meses, `requests` usa as consultas públicas das abas do Livewire. O BeautifulSoup lê as linhas e links, e o coletor confere a contagem da tabela com a lista retornada. Mudanças nas abas ou na tabela afetam a coleta. [Diário Oficial de Macapá](https://macapa.ap.gov.br/diarios-oficiais/)
+
+De **30/09/2026 a 28/11/2026**, o índice listou 39 edições, numeradas de 5385 a 5423. O Parquet contém as 39. Após aplicar OCR em 36 edições, o verificador aprovou o arquivo com código `0`.
+
+Macapá usa OCR em português por padrão para páginas digitalizadas. Na raiz, prepare o modelo no cache do projeto e execute os scripts.
+
+```powershell
+New-Item -ItemType Directory -Path .cache/tessdata -Force
+curl.exe -fL https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata -o .cache/tessdata/por.traineddata
+python src/coletar_macapa.py
+python src/verificar_macapa.py
+```
+
+Em `main()`, `tessdata` permite apontar para outro diretório com o modelo. Em Fortaleza, `ocr = True` usa o modelo `por` da instalação local do Tesseract. [Documentação de OCR do PyMuPDF](https://pymupdf.readthedocs.io/en/latest/ocr/tesseract-language-packs.html)
 
 ## Coleta de Fortaleza
 
-Se o portal pedir CAPTCHA na primeira página de um mês, digite o código na janela do navegador e clique em **Listar / Pesquisar**.
+O Selenium preenche os filtros e percorre a paginação, conferindo o total exibido. Use `navegador = "chrome"` para trocar de navegador. Se o portal pedir CAPTCHA na primeira página de um mês, digite o código e clique em **Listar / Pesquisar**.
 
 Para executar sem intervenção humana, a alternativa é solicitar à Prefeitura uma exportação em lote ou um acesso autorizado para automação. A orientação oficial consultada aponta a busca no próprio portal. [Orientação da Prefeitura](https://transparencia-cdn.sefin.fortaleza.ce.gov.br/CMAI/DECISOES/Decis%C3%A3o%20n%C2%B0%2032%20CMAI.pdf) · [e-SIC de Fortaleza](https://acessoainformacao.fortaleza.ce.gov.br/)
 
-O Selenium seleciona ano e mês no portal, lê os resultados exibidos e confere o total da paginação. Lê um PDF por vez em memória, com pausas entre as requisições. O [Parquet](output/fortaleza.parquet) comprime o texto e oferece visualização em tabela, com as colunas `nm_cidade`, `nm_tipo`, `nm_url`, `ds_texto_completo` e `dh_data_extracao`. A data de extração segue ISO 8601 com o deslocamento `-03:00`.
+De **30/09/2026 a 28/11/2026**, o portal listou 41 URLs. O Parquet contém 39 registros após remover uma cópia da edição 18.434 e outra da edição 18.438.
+
+## Dados e verificação
+
+Os coletores leem um PDF por vez em memória, com pausas entre as requisições. O Parquet comprime o texto e permite visualização em tabela. As colunas são `nm_cidade`, `nm_tipo`, `nm_url`, `ds_texto_completo` e `dh_data_extracao`, com data de extração em ISO 8601 e fuso `-03:00`.
 
 Se dois PDFs têm o mesmo texto em cada página após normalizar espaços, o coletor guarda a primeira ocorrência e remove a cópia antes de salvar. Os metadados do Parquet registram as URLs esperadas, o número e a data das edições, as contagens de páginas e a correspondência entre cada URL removida e a mantida.
 
-O verificador confere o inventário, as correspondências das cópias removidas e a contagem de páginas. Retorna código `1` para edições ausentes, duplicatas no Parquet ou texto vazio ou possivelmente ilegível. A completude é relativa ao índice do portal e a legibilidade é avaliada por heurística. Se o site mudar, os seletores dos filtros e da paginação são os pontos mais sensíveis.
-
-De **30/09/2026 a 28/11/2026**, o portal listou 41 URLs. O Parquet contém 39 registros após remover uma cópia da edição 18.434 e outra da edição 18.438.
+Cada verificador confere o inventário da fonte, as cópias removidas e a contagem de páginas. Retorna código `1` para edições ausentes, duplicatas, texto vazio ou sinais de ilegibilidade. A completude é relativa ao índice consultado e a legibilidade é avaliada por heurística.
 
 ## Mapeamento do Campo `tipo`
 
-O esquema unificado do projeto padroniza as edições dos diários oficiais em três categorias: `normal`, `extra` e `suplemento`. Como os portais de origem não fornecem um campo estruturado com essa taxonomia, a classificação é feita por análise léxica sobre o título da edição e o nome do arquivo PDF:
+Os coletores classificam as edições pelo título e pelo nome do PDF.
 
-| Tipo Padronizado | Regra de Mapeamento | Exemplos nas Fontes Originais |
+| Tipo | Regra | Exemplo |
 | :--- | :--- | :--- |
-| **`normal`** | Edições ordinárias identificadas apenas pelo número sequencial e data, sem termos qualificadores. | • Fortaleza: `DOM nº 18.450`<br>• Macapá: `Diario-Oficial-5423-27.11.2026.pdf` |
-| **`extra`** | Registros que contêm os radicais `extra` ou `extraordinária` no título da publicação ou na URL do arquivo. | • Fortaleza: `Edição Extra - DOM nº 18.450`<br>• Macapá: `Diário Oficial nº 5410 - Edição Extra` |
-| **`suplemento`** | Registros que contêm o radical `suplement` (`Suplemento`, `Edição Suplementar`) no título ou na URL do arquivo. | • Fortaleza: `Suplemento ao DOM nº 18.450`<br>• Macapá: `Suplemento - Diário Oficial nº 5410` |
+| **`normal`** | Edição sem marcador de tipo. | `Diario-Oficial-5423-27.11.2026.pdf` |
+| **`extra`** | Palavra `extra` ou radical `extraordin`. | `Edição Extra` |
+| **`suplemento`** | Radical `suplement`. | `Edição Suplementar` |
 
-Em Fortaleza, o coletor procura `extra` como palavra ou no começo de `extraordinária`. Quando o título e o nome do PDF não indicam o tipo, os sufixos `E` e `S` no número do Diário correspondem a extra e suplemento.
+Em Fortaleza, os sufixos `E` e `S` no número também indicam extra e suplemento quando faltam marcadores no título e no nome do PDF.

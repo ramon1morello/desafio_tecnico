@@ -33,8 +33,9 @@ Para classificar cada portal foi aplicado um pipeline de triagem em quatro etapa
 * **URL Alvo:** `https://macapa.ap.gov.br/diarios-oficiais/`
 * **Disponibilidade de Documentação de API:** **Inexistente.** A Prefeitura de Macapá não oferece documentação de API pública nem endpoints REST dedicados para consulta estruturada dos diários oficiais.
 * **Teste de Requisição HTTP Direta (`requests` + `BeautifulSoup`):**
-  * Ao contrário de Fortaleza, o portal de Macapá opera em arquitetura WordPress com renderização no lado do servidor (SSR).
-* **Decisão Arquitetural:** Extração direta via **`requests` + `BeautifulSoup`**, dispensando o uso de Selenium ou Playwright.
+  * O HTML inicial traz a tabela do mês corrente com links diretos para os PDFs.
+  * As abas de ano e mês enviam consultas Livewire e recebem o HTML da tabela atualizada. A consulta com `requests.Session` funcionou usando a sessão e o estado fornecidos pelo formulário público.
+* **Decisão Arquitetural:** Extração via **`requests` + `BeautifulSoup`**, com conferência entre a lista do componente e as linhas da tabela.
 
 ---
 
@@ -45,5 +46,5 @@ Para classificar cada portal foi aplicado um pipeline de triagem em quatro etapa
 | **Documentação Pública de API** | Não possui | Não possui |
 | **Proteção Anti-Bot / WAF** | SIM | NÃO |
 | **Robots.txt** | NÃO | NÃO |
-| **Acesso via API Interna (`Fetch/XHR`)** | Bloqueado para requisições externas | Não aplicável (links diretos no HTML) |
+| **Acesso via API Interna (`Fetch/XHR`)** | Bloqueado para requisições externas | Consultas públicas por ano e mês via Livewire |
 | **Ferramenta Definida para Extração** | **Selenium** | **`requests` + `BeautifulSoup`** |
