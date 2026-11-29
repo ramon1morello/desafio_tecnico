@@ -1,0 +1,15 @@
+# Resultados da coleta
+/output/
+
+# Ambientes virtuais
+.venv/
+venv/
+
+# Caches do Python e do Selenium
+__pycache__/
+*.py[cod]
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/se-metadata.json
