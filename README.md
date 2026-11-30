@@ -93,4 +93,4 @@ Na raiz do repositório, rode o comando da cidade que deseja verificar.
 python src/verificar_<cidade>.py
 ```
 
-> Substitua <cidade> por `fortaleza` ou `macapa`
+> Substitua `<cidade>` por `fortaleza` ou `macapa`
