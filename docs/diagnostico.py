@@ -22,6 +22,7 @@ HEADERS = {
 
 
 def diagnosticar_portal(nome: str, url: str) -> None:
+    # Busca links de PDFs no HTML e detecta cookies associados a WAF.
     print(f"DIAGNÓSTICO: {nome}")
     print(f"URL: {url}")
 

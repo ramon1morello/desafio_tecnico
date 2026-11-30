@@ -1,5 +1,6 @@
 # Resultados da coleta
-/output/
+/output/*
+/output/temp/
 
 # Ambientes virtuais
 .venv/

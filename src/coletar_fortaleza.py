@@ -4,7 +4,6 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from time import sleep
-from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 import pyarrow as pa
@@ -20,6 +19,7 @@ from verificar_fortaleza import (
     CHAVE_INVENTARIO,
     CIDADE,
     PORTAL,
+    classificar_tipo,
     ler_coleta,
     validar_inventario,
     verificar,
@@ -45,6 +45,7 @@ fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(90000)})
 
 
 def listar_mes(driver, espera, mes, pausa, tempo_captcha):
+    # Percorre as páginas da busca mensal e confere o total exibido no portal.
     ano, mes_numero = mes.split("-")
     print(f"Consultando o índice de {mes}.", flush=True)
     sleep(pausa)
@@ -97,20 +98,10 @@ def listar_mes(driver, espera, mes, pausa, tempo_captcha):
             raise RuntimeError(f"O total de resultados de {mes} mudou durante a paginação.")
 
         for item in driver.find_elements(By.CSS_SELECTOR, "#resultado .result-item"):
-            numero, publicado, titulo = [campo.text for campo in item.find_elements(By.CSS_SELECTOR, ".result-dl dd")]
+            numero, publicado, _ = [campo.text for campo in item.find_elements(By.CSS_SELECTOR, ".result-dl dd")]
             data = datetime.strptime(publicado, "%d/%m/%Y").date().isoformat()
             url = item.find_element(By.CSS_SELECTOR, '.result-actions a[target="_blank"]').get_attribute("href")
-            nome = parse_qs(urlsplit(url).query).get("name", [""])[0]
-            descricao = f"{titulo} {nome}".casefold().replace("_", " ")
-            tipo = "normal"
-            if re.search(r"\bsuplement", descricao):
-                tipo = "suplemento"
-            elif re.search(r"\bextra(?:s?\b|ordin)", descricao):
-                tipo = "extra"
-            elif re.fullmatch(r"[\d.]+\s*s", numero, re.IGNORECASE):
-                tipo = "suplemento"
-            elif re.fullmatch(r"[\d.]+\s*e", numero, re.IGNORECASE):
-                tipo = "extra"
+            tipo = classificar_tipo(numero)
             edicoes.append({"numero": numero, "data": data, "url": url, "tipo": tipo})
         pagina += 1
 
@@ -121,14 +112,17 @@ def listar_mes(driver, espera, mes, pausa, tempo_captcha):
 
 
 def extrair_texto(base64_pdf, ocr):
+    # Decodifica o PDF recebido do navegador e extrai o texto das páginas.
     return extrair_texto_pdf(base64.b64decode(base64_pdf), ocr)
 
 
 def salvar_coleta(saida, dados, inventario):
+    # Grava os dados e o inventário com a chave de metadados de Fortaleza.
     fn_extracoes.salvar_coleta(saida, dados, inventario, CHAVE_INVENTARIO)
 
 
 def main():
+    # Executa ou retoma a coleta pelo navegador e verifica o Parquet final.
     # Configuração da execução.
     dias = 60
     inicio_fixo = None  # Exemplo: "2026-09-30"
@@ -150,6 +144,7 @@ def main():
         dados = []
         if retomar:
             dados, inventario = ler_coleta(saida)
+            fn_extracoes.atualizar_tipos(dados, inventario, classificar_tipo)
             inicio, fim, pendentes, paginas = validar_inventario(inventario)
             urls = {registro["nm_url"] for registro in dados}
             removidas = inventario.get("duplicadas", {}).keys()
@@ -168,7 +163,7 @@ def main():
                 raise ValueError("A data inicial precisa ser anterior ou igual à data final.")
             inventario = {"inicio": inicio.isoformat(), "fim": fim.isoformat(), "meses": [], "paginas_pdf": {}}
 
-        print(f"Período de {inicio} a {fim}, inclusive.", flush=True)
+        print(f"Período de {inicio} a {fim}.", flush=True)
         abrir = webdriver.Edge if navegador == "edge" else webdriver.Chrome
         opcoes = webdriver.EdgeOptions() if navegador == "edge" else webdriver.ChromeOptions()
         if headless:

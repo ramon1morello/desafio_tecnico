@@ -1,6 +1,12 @@
 # desafio_tecnico
 Desafio técnico para vaga Engenheiro de Dados Jr, empresa SIGALEI
 
+## Período e formato do teste
+
+O teste cobriu 60 dias corridos, de 01/10/2026 a 29/11/2026, com as duas datas incluídas.
+
+Escolhi o Parquet porque ele permite visualizar os registros em tabela, comprime o texto integral dos diários e guarda o inventário usado pelo verificador no próprio arquivo.
+
 ## Coletores
 
 ### Coletor de Macapá
@@ -21,10 +27,24 @@ Desafio técnico para vaga Engenheiro de Dados Jr, empresa SIGALEI
 
 ### Dados e verificação
 
-- Os coletores leem um PDF por vez em memória, com pausas entre as requisições, o Parquet comprime o texto e permite visualização em tabela.
+- Os coletores leem um PDF por vez em memória, com pausas entre as requisições.
 - As colunas são `nm_cidade`, `nm_tipo`, `nm_url`, `ds_texto_completo` e `dh_data_extracao`, com data de extração em ISO 8601.
 - Se dois PDFs têm o mesmo texto em cada página após normalizar espaços, o coletor guarda a primeira ocorrência e remove a cópia antes de salvar.
-- Os metadados do Parquet registram as URLs esperadas, o número e a data das edições, as contagens de páginas e a correspondência entre cada URL removida e a mantida.
+
+#### Como funciona a verificação
+
+- O verificador compara as URLs e as contagens de páginas com o inventário do Parquet. Uma cópia removida conta como coberta se o texto mantido corresponder ao hash registrado.
+- A checagem identifica documentos repetidos e textos iguais após normalizar espaços. Também sinaliza páginas com texto vazio ou possivelmente ilegível.
+- O script retorna código `0` quando todas as checagens passam e `1` quando encontra um problema.
+
+#### Resultado da verificação
+
+| Fonte | URLs no índice | Registros no Parquet | Cópias removidas | Textos vazios | Código de saída |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fortaleza | 40 | 38 | 2 | 0 | `0` |
+| Macapá | 38 | 38 | 0 | 38 | `1` |
+
+Todas as URLs do índice foram cobertas.
 
 
 ### Mapeamento do Campo `nm_tipo`
@@ -39,15 +59,14 @@ Os coletores classificam as edições pelo título e pelo nome do PDF.
 ### Definição do período a ser extraído
 - Edite o trecho `main()` no fim de cada coletor. 
     - `dias = 60` cobre os últimos 60 dias corridos, incluindo hoje, fins de semana e feriados no fuso local.
-    - Para período específico, use `inicio_fixo = "2026-09-30"` e `fim_fixo = "2026-11-28"`.
+    - Período definido, use, `inicio_fixo = "YYYY-MM-DD"` e `fim_fixo = "YYYY-MM-DD"`.
 
 ### Recuperação de processamento
 - Para retomar a leitura dos PDFs, use `retomar = True`. Em Macapá, a retomada com OCR também reprocessa edições com texto vazio.
 
 ### Arquivos de saída
 - As saídas são `output/fortaleza.parquet` e `output/macapa.parquet`. 
-- Se alterar `saida` em um coletor, ajuste `arquivo` na `main()` do verificador correspondente.
-- Para diagnosticar os portais listados em `ALVOS`, rode `python src/diagnostico.py`.
+- Para diagnosticar os portais listados em `ALVOS`, rode `python docs/diagnostico.py`.
 
 ### Ambiente virtual e execução
 - Crie um ambiente virtual e instale os requisitos
@@ -61,11 +80,17 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-- Para extrair os diários oficiais de Fortaleza, utilize:
+- Para extrair os diários oficiais, utilize:
 ```python
-python src/coletar_fortaleza.py
+python src/coletar_<cidade>.py
 ```
-- Para extrair os diários oficiais de Macapá, utilize:
+
+### Executar os verificadores
+
+Na raiz do repositório, rode o comando da cidade que deseja verificar.
+
 ```python
-python src/coletar_macapa.py
+python src/verificar_<cidade>.py
 ```
+
+> Substitua <cidade> por `fortaleza` ou `macapa`
